@@ -90,6 +90,7 @@ const useAudioEngineStore = create<AudioEngineState>()((set, get) => ({
   },
 }))
 
+export const useAudioContext = () => useAudioEngineStore((s) => s.ctx)
 export const useWorkletNode = () => useAudioEngineStore((s) => s.workletNode)
 export const useAudioStatus = () => useAudioEngineStore((s) => s.status)
 export const useAudioActions = () => useAudioEngineStore((s) => s.actions)
