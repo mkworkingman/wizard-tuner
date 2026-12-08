@@ -1,5 +1,5 @@
 // One processor for every tool. A tool picks its DSP with a mode:
-//   'sequencer' - beat machine / metronome: renders clicks from a step grid
+//   'sequencer' - beat machine / metronome: renders drums and clicks from a step grid
 //   'pitch'     - tuner: runs the WASM McLeod detector on the mic input, off the main thread
 //
 // Messages in:
@@ -25,7 +25,6 @@
 // confidence needed (0..1), minFreq/maxFreq the accepted range in Hz.
 
 const IDLE_SUSPEND_SECONDS = 5
-const CLICK_DURATION = Math.round(0.04 * sampleRate) // 40ms
 
 // Pitch mode. The ring holds the newest samples; a detection reads the last windowSize of them.
 const PITCH_RING_SIZE = 8192
@@ -39,13 +38,44 @@ const DEFAULT_PITCH_CONFIG = {
   maxFreq: 1500,
 }
 
+// kick: sine sweeping down from `freq` to `endFreq`. snare: noise over a tone. noise: high-passed
+// noise (hats, crash). square: the plain click used by the metronome sounds. Durations in seconds.
 const INSTRUMENT_CONFIG = {
-  kick: { freq: 60, gain: 0.2 },
-  snare: { freq: 220, gain: 0.1 },
-  hats: { freq: 1760, gain: 0.1 },
-  crash: { freq: 3520, gain: 0.1 },
-  beep: { freq: 440, gain: 0.1 },
-  accent: { freq: 880, gain: 0.1 },
+  kick: { kind: "kick", freq: 150, endFreq: 50, gain: 0.8, duration: 0.1 },
+  snare: { kind: "snare", freq: 180, gain: 0.4, duration: 0.12 },
+  hats: { kind: "noise", gain: 0.15, duration: 0.04 },
+  crash: { kind: "noise", gain: 0.2, duration: 0.6 },
+  beep: { kind: "square", freq: 440, gain: 0.1, duration: 0.04 },
+  accent: { kind: "square", freq: 880, gain: 0.1, duration: 0.04 },
+}
+
+// One sample of a voice, advancing its oscillator and filter state. Allocation free.
+function renderVoice(voice) {
+  const { kind, freq, endFreq, gain } = voice.config
+  const progress = voice.elapsed / voice.length
+  const decay = 1 - progress
+
+  if (kind === "square") {
+    const t = voice.elapsed / sampleRate
+    return Math.sign(Math.sin(2 * Math.PI * freq * t)) * decay * gain
+  }
+
+  if (kind === "kick") {
+    voice.phase += (2 * Math.PI * (endFreq + (freq - endFreq) * decay ** 4)) / sampleRate
+    return Math.sin(voice.phase) * decay * decay * gain
+  }
+
+  const noise = Math.random() * 2 - 1
+  // First difference: a cheap high-pass.
+  const bright = (noise - voice.lastNoise) / 2
+  voice.lastNoise = noise
+
+  if (kind === "snare") {
+    voice.phase += (2 * Math.PI * freq) / sampleRate
+    return (noise * 0.7 + Math.sin(voice.phase) * 0.3) * decay * decay * gain
+  }
+
+  return bright * decay * decay * gain
 }
 
 // Upper bounds: a huge bpm or steps-per-beat makes a step shorter than one
@@ -363,14 +393,11 @@ class AudioProcessor extends AudioWorkletProcessor {
 
       for (let j = this.activeVoices.length - 1; j >= 0; j--) {
         const voice = this.activeVoices[j]
-        const t = voice.elapsed / sampleRate
-        const signal = Math.sign(Math.sin(2 * Math.PI * voice.freq * t))
-        const envelope = 1 - voice.elapsed / CLICK_DURATION
 
-        mixedSample += signal * envelope * voice.gain
+        mixedSample += renderVoice(voice)
         voice.elapsed++
 
-        if (voice.elapsed >= CLICK_DURATION) {
+        if (voice.elapsed >= voice.length) {
           this.activeVoices.splice(j, 1)
         }
       }
@@ -383,8 +410,9 @@ class AudioProcessor extends AudioWorkletProcessor {
   triggerStep(step) {
     for (const instrument in this.grid) {
       if (this.grid[instrument][step] === 1) {
-        const { freq, gain } = INSTRUMENT_CONFIG[instrument]
-        this.activeVoices.push({ freq, gain, elapsed: 0 })
+        const config = INSTRUMENT_CONFIG[instrument]
+        const length = Math.round(config.duration * sampleRate)
+        this.activeVoices.push({ config, length, elapsed: 0, phase: 0, lastNoise: 0 })
       }
     }
   }

@@ -36,6 +36,7 @@ const types = () => messages().map((m) => m.type)
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   mocks.log = []
   mocks.status = "success"
   mocks.runAudio = () => Promise.resolve()
@@ -57,6 +58,22 @@ describe("useBeatMachine", () => {
     expect(init.type).toBe("INIT_GRID")
     expect(init.payload).toMatchObject({ gridLength: 16, stepsPerBeat: 4 })
     expect(bpm).toEqual({ type: "SET_BPM", payload: 120 })
+  })
+
+  it("restores the saved pattern and tempo after a reload", () => {
+    const first = renderHook(() => useBeatMachine())
+    act(() => {
+      first.result.current.toggleStep("kick", 1)
+      first.result.current.setBpm(90)
+    })
+    first.unmount()
+    port.postMessage.mockClear()
+
+    const { result } = renderHook(() => useBeatMachine())
+
+    expect(result.current.bpm).toBe(90)
+    expect(result.current.grid.kick[1]).toBe(1)
+    expect(messages()).toContainEqual({ type: "SET_BPM", payload: 90 })
   })
 
   it("toggleStep flips the hit, posts UPDATE_GRID, ignores unknown instruments", () => {

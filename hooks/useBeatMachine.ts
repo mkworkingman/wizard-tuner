@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 
+import { parseBeatPattern } from "@/lib/beat-pattern"
 import { useAudioActions, useAudioStatus, useWorkletNode } from "@/store/audio-engine"
 
 export type BeatGrid = Record<string, number[]>
@@ -15,6 +16,24 @@ export const MIN_BPM = 40
 export const MAX_BPM = 240
 export const INITIAL_BPM = 120
 const STEPS_PER_BEAT = 4
+export const STORAGE_KEY = "wizard-tuner:beat-pattern"
+
+// Storage can be blocked or full: the beat machine then just forgets the pattern.
+function loadPattern() {
+  try {
+    return parseBeatPattern(localStorage.getItem(STORAGE_KEY), INITIAL_GRID, MIN_BPM, MAX_BPM)
+  } catch {
+    return null
+  }
+}
+
+function savePattern(grid: BeatGrid, bpm: number) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ grid, bpm }))
+  } catch {
+    // Nothing to do.
+  }
+}
 
 /**
  * Drives the beat machine on the shared audio worklet. The playing step is
@@ -40,6 +59,19 @@ export function useBeatMachine() {
     return () => {
       isMountedRef.current = false
     }
+  }, [])
+
+  // Read after mount, so the server and first client render match. Declared before the effect
+  // below, which sends these refs to the worklet.
+  useEffect(() => {
+    const saved = loadPattern()
+    if (!saved) return
+    gridRef.current = saved.grid
+    bpmRef.current = saved.bpm
+    // One-time read of browser storage, which does not exist during the server render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setGrid(saved.grid)
+    setBpmState(saved.bpm)
   }, [])
 
   useEffect(() => {
@@ -95,6 +127,7 @@ export function useBeatMachine() {
     const next = { ...gridRef.current, [instrument]: row.map((v, i) => (i === step ? value : v)) }
     gridRef.current = next
     setGrid(next)
+    savePattern(next, bpmRef.current)
     workletNode?.port.postMessage({ type: "UPDATE_GRID", payload: { instrument, step, value } })
   }
 
@@ -103,6 +136,7 @@ export function useBeatMachine() {
     const next = Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(value)))
     bpmRef.current = next
     setBpmState(next)
+    savePattern(gridRef.current, next)
     workletNode?.port.postMessage({ type: "SET_BPM", payload: next })
   }
 
@@ -132,6 +166,7 @@ export function useBeatMachine() {
     stepIndicatorRef,
     isPlaying: isPlaying && status === "success",
     isReady: status === "success",
+    hasFailed: status === "failure",
     grid,
   }
 }

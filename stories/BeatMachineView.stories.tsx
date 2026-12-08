@@ -47,3 +47,7 @@ export const NotReady: Story = {
     await expect(args.onStart).not.toHaveBeenCalled()
   },
 }
+
+export const AudioFailed: Story = {
+  args: { isReady: false, hasFailed: true },
+}

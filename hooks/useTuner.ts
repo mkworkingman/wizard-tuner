@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import { median } from "@/lib/median"
 import { frequencyToNote, type Note } from "@/lib/note"
 import {
   useAudioActions,
@@ -16,6 +17,9 @@ const PITCH_CONFIG = {
   minFreq: 30,
   maxFreq: 1500,
 }
+
+// Readings the median runs over: 5 hops is 250ms, enough to drop a stray octave jump.
+const SMOOTHING_READINGS = 5
 
 export type TunerError = "microphone" | "detector"
 
@@ -39,9 +43,11 @@ export function useTuner() {
   const microphoneRef = useRef<Microphone | null>(null)
   // Bumped by every stop and cleanup, so a start still awaiting the mic knows it is stale.
   const sessionRef = useRef(0)
+  const recentRef = useRef<number[]>([])
 
   const release = useCallback(() => {
     sessionRef.current += 1
+    recentRef.current = []
     const microphone = microphoneRef.current
     microphoneRef.current = null
     microphone?.source.disconnect()
@@ -73,7 +79,14 @@ export function useTuner() {
       } else if (e.data.type === "PITCH") {
         // Silence and noise report 0: keep showing the last note.
         const freq = e.data.payload?.freq
-        if (freq && microphoneRef.current) setReading({ ...frequencyToNote(freq), freq })
+        if (!freq) {
+          // The next note must not be averaged with this one.
+          recentRef.current = []
+        } else if (microphoneRef.current) {
+          recentRef.current = [...recentRef.current, freq].slice(-SMOOTHING_READINGS)
+          const smoothed = median(recentRef.current)
+          setReading({ ...frequencyToNote(smoothed), freq: smoothed })
+        }
       }
     }
 

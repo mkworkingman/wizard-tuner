@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 export type BeatMachineViewProps = {
   isPlaying: boolean
   isReady: boolean
+  hasFailed?: boolean
   grid: BeatGrid
   bpm: number
   onBpmChange: (bpm: number) => void
@@ -23,6 +24,7 @@ export type BeatMachineViewProps = {
 export function BeatMachineView({
   isPlaying,
   isReady,
+  hasFailed,
   grid,
   bpm,
   onBpmChange,
@@ -46,6 +48,8 @@ export function BeatMachineView({
           <span className={cn("col-start-1 row-start-1", !isPlaying && "invisible")}>Stop</span>
         </span>
       </Button>
+
+      {hasFailed && <p role="alert">Audio failed to start. Reload the page to try again.</p>}
 
       <Slider
         label={`Tempo: ${String(bpm)} BPM`}

@@ -181,10 +181,24 @@ describe("audio processor", () => {
       send(proc, { type: "START" })
       expect(runQuantum(proc).output.some((s) => s !== 0)).toBe(true)
 
-      // Move past the 40ms click, still before step 1 (6000 samples).
-      for (let i = 0; i < 20; i++) runQuantum(proc)
+      // Move past the 100ms kick, still before step 1 (6000 samples).
+      for (let i = 0; i < 40; i++) runQuantum(proc)
       expect(runQuantum(proc).output.every((s) => s === 0)).toBe(true)
     })
+
+    it.each(["kick", "snare", "hats", "crash", "beep", "accent"])(
+      "%s makes a finite sound that ends",
+      (instrument) => {
+        sequencer(proc, { [instrument]: [1] }, 40, 1)
+        send(proc, { type: "START" })
+        const first = runQuantum(proc).output
+        expect(first.some((s) => s !== 0)).toBe(true)
+        expect(first.every((s) => Math.abs(s) <= 1)).toBe(true)
+
+        for (let i = 0; i < SAMPLE_RATE / QUANTUM; i++) runQuantum(proc)
+        expect(proc.activeVoices).toHaveLength(0)
+      },
+    )
 
     it("does not tick before START or without a grid", () => {
       runQuantum(proc)

@@ -86,6 +86,22 @@ describe("useTuner", () => {
     expect(result.current.isListening).toBe(false)
   })
 
+  it("drops a stray octave jump but follows a new note after silence at once", async () => {
+    const { result } = renderHook(() => useTuner())
+    await act(() => result.current.start())
+    const hear = (...freqs: number[]) => {
+      act(() => {
+        for (const freq of freqs) port.receive({ type: "PITCH", payload: { freq } })
+      })
+    }
+
+    hear(440, 440, 880)
+    expect(result.current.reading?.freq).toBe(440)
+
+    hear(0, 220)
+    expect(result.current.reading?.freq).toBe(220)
+  })
+
   it("releases the mic and the engine on unmount", async () => {
     const { result, unmount } = renderHook(() => useTuner())
     await act(() => result.current.start())

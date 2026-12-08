@@ -13,6 +13,7 @@ export function BeatMachine() {
     stepIndicatorRef,
     isPlaying,
     isReady,
+    hasFailed,
     grid,
   } = useBeatMachine()
 
@@ -20,6 +21,7 @@ export function BeatMachine() {
     <BeatMachineView
       isPlaying={isPlaying}
       isReady={isReady}
+      hasFailed={hasFailed}
       grid={grid}
       bpm={bpm}
       onBpmChange={setBpm}
