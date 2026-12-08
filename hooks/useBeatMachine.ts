@@ -11,48 +11,67 @@ export const INITIAL_GRID: BeatGrid = {
   hats: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   crash: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 }
-const GRID_LENGTH = 16
 export const MIN_BPM = 40
 export const MAX_BPM = 240
 export const INITIAL_BPM = 120
 const STEPS_PER_BEAT = 4
 export const STORAGE_KEY = "wizard-tuner:beat-pattern"
 
-// Storage can be blocked or full: the beat machine then just forgets the pattern.
-function loadPattern() {
+// Storage can be blocked or full: the pattern is then just forgotten.
+function loadPattern(key: string, template: BeatGrid) {
   try {
-    return parseBeatPattern(localStorage.getItem(STORAGE_KEY), INITIAL_GRID, MIN_BPM, MAX_BPM)
+    return parseBeatPattern(localStorage.getItem(key), template, MIN_BPM, MAX_BPM)
   } catch {
     return null
   }
 }
 
-function savePattern(grid: BeatGrid, bpm: number) {
+function savePattern(key: string | null, grid: BeatGrid, bpm: number) {
+  if (!key) return
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ grid, bpm }))
+    localStorage.setItem(key, JSON.stringify({ grid, bpm }))
   } catch {
     // Nothing to do.
   }
 }
 
+/** The config the processor needs; every row has the same length. */
+const gridMessage = (grid: BeatGrid, stepsPerBeat: number) => ({
+  type: "INIT_GRID",
+  payload: { grid, gridLength: Object.values(grid)[0]?.length ?? 0, stepsPerBeat },
+})
+
+type Options = {
+  /** Must be a stable reference, e.g. a module constant. */
+  initialGrid?: BeatGrid
+  stepsPerBeat?: number
+  /** Where the grid and tempo are saved; null keeps them for this visit only. */
+  storageKey?: string | null
+}
+
 /**
- * Drives the beat machine on the shared audio worklet. The playing step is
+ * Drives a step sequencer (beat machine, metronome) on the shared audio worklet. The playing step is
  * marked with `data-active` straight on the DOM (no React re-render per tick),
  * on the child of `stepIndicatorRef` whose `data-step` matches.
  */
-export function useBeatMachine() {
+export function useBeatMachine({
+  initialGrid = INITIAL_GRID,
+  stepsPerBeat = STEPS_PER_BEAT,
+  storageKey = STORAGE_KEY,
+}: Options = {}) {
   const actions = useAudioActions()
   const status = useAudioStatus()
   const workletNode = useWorkletNode()
   const [isPlaying, setIsPlaying] = useState(false)
   const [bpm, setBpmState] = useState(INITIAL_BPM)
-  const [grid, setGrid] = useState<BeatGrid>(INITIAL_GRID)
+  const [grid, setGrid] = useState<BeatGrid>(initialGrid)
   // Latest grid for the mount effect, so INIT_GRID carries edits without re-running on each toggle.
   const gridRef = useRef(grid)
   const bpmRef = useRef(bpm)
   const currentStepRef = useRef(0)
   const stepIndicatorRef = useRef<HTMLDivElement>(null)
   const isMountedRef = useRef(false)
+  const isPlayingRef = useRef(false)
 
   useEffect(() => {
     isMountedRef.current = true
@@ -64,7 +83,8 @@ export function useBeatMachine() {
   // Read after mount, so the server and first client render match. Declared before the effect
   // below, which sends these refs to the worklet.
   useEffect(() => {
-    const saved = loadPattern()
+    if (!storageKey) return
+    const saved = loadPattern(storageKey, initialGrid)
     if (!saved) return
     gridRef.current = saved.grid
     bpmRef.current = saved.bpm
@@ -72,7 +92,7 @@ export function useBeatMachine() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setGrid(saved.grid)
     setBpmState(saved.bpm)
-  }, [])
+  }, [initialGrid, storageKey])
 
   useEffect(() => {
     void actions.initAudio()
@@ -101,10 +121,7 @@ export function useBeatMachine() {
 
     // The node is shared and READY fires once per tab: send the full config
     // on every mount, the processor may still hold another tool's state.
-    port.postMessage({
-      type: "INIT_GRID",
-      payload: { grid: gridRef.current, gridLength: GRID_LENGTH, stepsPerBeat: STEPS_PER_BEAT },
-    })
+    port.postMessage(gridMessage(gridRef.current, stepsPerBeat))
     port.postMessage({ type: "SET_BPM", payload: bpmRef.current })
 
     return () => {
@@ -116,9 +133,10 @@ export function useBeatMachine() {
       currentStepRef.current = 0
       // With cacheComponents a hidden page keeps its state while effects are cleaned up:
       // the audio just stopped, so the button must go back to Start.
+      isPlayingRef.current = false
       setIsPlaying(false)
     }
-  }, [actions, workletNode])
+  }, [actions, workletNode, stepsPerBeat])
 
   const toggleStep = (instrument: string, step: number) => {
     const row = gridRef.current[instrument] as number[] | undefined
@@ -127,8 +145,18 @@ export function useBeatMachine() {
     const next = { ...gridRef.current, [instrument]: row.map((v, i) => (i === step ? value : v)) }
     gridRef.current = next
     setGrid(next)
-    savePattern(next, bpmRef.current)
+    savePattern(storageKey, next, bpmRef.current)
     workletNode?.port.postMessage({ type: "UPDATE_GRID", payload: { instrument, step, value } })
+  }
+
+  /** Swaps the whole pattern, which may change its length. A playing one restarts on step 1. */
+  const replaceGrid = (next: BeatGrid) => {
+    gridRef.current = next
+    setGrid(next)
+    savePattern(storageKey, next, bpmRef.current)
+    workletNode?.port.postMessage(gridMessage(next, stepsPerBeat))
+    // INIT_GRID stops the processor.
+    if (isPlayingRef.current) workletNode?.port.postMessage({ type: "START" })
   }
 
   const setBpm = (value: number) => {
@@ -136,7 +164,7 @@ export function useBeatMachine() {
     const next = Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(value)))
     bpmRef.current = next
     setBpmState(next)
-    savePattern(gridRef.current, next)
+    savePattern(storageKey, gridRef.current, next)
     workletNode?.port.postMessage({ type: "SET_BPM", payload: next })
   }
 
@@ -148,12 +176,14 @@ export function useBeatMachine() {
       return
     }
     workletNode?.port.postMessage({ type: "START" })
+    isPlayingRef.current = true
     setIsPlaying(true)
   }
 
   const stopAudio = () => {
     actions.stopAudio()
     workletNode?.port.postMessage({ type: "STOP" })
+    isPlayingRef.current = false
     setIsPlaying(false)
   }
 
@@ -161,6 +191,7 @@ export function useBeatMachine() {
     startAudio,
     stopAudio,
     toggleStep,
+    replaceGrid,
     setBpm,
     bpm,
     stepIndicatorRef,

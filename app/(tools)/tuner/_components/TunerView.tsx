@@ -1,6 +1,5 @@
-import { Button } from "@/components/ui/button"
+import { StartStopButton } from "@/components/StartStopButton"
 import type { TunerError, TunerReading } from "@/hooks/useTuner"
-import { cn } from "@/lib/utils"
 
 const IN_TUNE_CENTS = 5
 
@@ -35,18 +34,13 @@ export function TunerView({
 }: TunerViewProps) {
   return (
     <div className="flex flex-col gap-4">
-      <Button
+      <StartStopButton
         tool="tuner"
-        className="w-auto self-start"
-        onClick={isListening ? onStop : onStart}
+        isRunning={isListening}
         disabled={!isReady}
-      >
-        {/* Both labels share one grid cell, so the button is as wide as the longer one and never shifts. */}
-        <span className="grid">
-          <span className={cn("col-start-1 row-start-1", isListening && "invisible")}>Start</span>
-          <span className={cn("col-start-1 row-start-1", !isListening && "invisible")}>Stop</span>
-        </span>
-      </Button>
+        onStart={onStart}
+        onStop={onStop}
+      />
 
       {error && <p role="alert">{ERROR_MESSAGES[error]}</p>}
 

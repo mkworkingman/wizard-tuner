@@ -76,6 +76,30 @@ describe("useBeatMachine", () => {
     expect(messages()).toContainEqual({ type: "SET_BPM", payload: 90 })
   })
 
+  it("replaceGrid sends the new length and restarts only if playing", async () => {
+    const options = { initialGrid: { beep: [1] }, stepsPerBeat: 1, storageKey: null }
+    const { result } = renderHook(() => useBeatMachine(options))
+    port.postMessage.mockClear()
+
+    act(() => {
+      result.current.replaceGrid({ beep: [0, 1, 1] })
+    })
+    expect(messages()).toEqual([
+      {
+        type: "INIT_GRID",
+        payload: { grid: { beep: [0, 1, 1] }, gridLength: 3, stepsPerBeat: 1 },
+      },
+    ])
+
+    await act(() => result.current.startAudio())
+    port.postMessage.mockClear()
+    act(() => {
+      result.current.replaceGrid({ beep: [1] })
+    })
+    expect(types()).toEqual(["INIT_GRID", "START"])
+    expect(localStorage.length).toBe(0)
+  })
+
   it("toggleStep flips the hit, posts UPDATE_GRID, ignores unknown instruments", () => {
     const { result, unmount } = renderHook(() => useBeatMachine())
     port.postMessage.mockClear()
