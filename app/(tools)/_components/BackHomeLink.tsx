@@ -19,7 +19,7 @@ export function BackHomeLink() {
       style={{ viewTransitionName: "tools-back-link" }}
       className="w-fit text-muted-foreground underline-offset-4 focus-ring hover:text-foreground hover:underline"
     >
-      ← Back home
+      Back home
     </Link>
   )
 }

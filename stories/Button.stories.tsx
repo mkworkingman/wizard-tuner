@@ -8,7 +8,7 @@ type Tool = NonNullable<ButtonProps["tool"]>
 
 const TOOLS: { tool: Tool; label: string; href: string }[] = [
   { tool: "tuner", label: "Tuner", href: "/tuner" },
-  { tool: "ear-training", label: "Guess The Note/Interval/Chord", href: "/ear-training" },
+  { tool: "ear-training", label: "Ear Training", href: "/ear-training" },
   { tool: "metronome", label: "Metronome", href: "/metronome" },
   { tool: "beat-machine", label: "Beat Machine", href: "/beat-machine" },
   { tool: "about", label: "About", href: "/about" },
@@ -44,7 +44,7 @@ export const Tuner: Story = {}
 
 /** The longest real label; it wraps to two lines and stays centred. */
 export const EarTraining: Story = {
-  args: { tool: "ear-training", children: "Guess The Note/Interval/Chord" },
+  args: { tool: "ear-training", children: "Ear Training" },
 }
 
 export const Metronome: Story = {

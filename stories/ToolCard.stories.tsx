@@ -24,7 +24,7 @@ type Story = StoryObj<typeof meta>
 export const Tuner: Story = {}
 
 export const EarTraining: Story = {
-  args: { tool: "ear-training", title: "Guess The Note/Interval/Chord" },
+  args: { tool: "ear-training", title: "Ear Training" },
 }
 
 export const Metronome: Story = {

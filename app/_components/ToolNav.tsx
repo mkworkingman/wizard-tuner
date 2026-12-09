@@ -13,7 +13,7 @@ const LINKS: {
   href: "/tuner" | "/ear-training" | "/metronome" | "/beat-machine"
 }[] = [
   { tool: "tuner", label: "Tuner", href: "/tuner" },
-  { tool: "ear-training", label: "Guess The Note/Interval/Chord", href: "/ear-training" },
+  { tool: "ear-training", label: "Ear Training", href: "/ear-training" },
   { tool: "metronome", label: "Metronome", href: "/metronome" },
   { tool: "beat-machine", label: "Beat Machine", href: "/beat-machine" },
 ]
