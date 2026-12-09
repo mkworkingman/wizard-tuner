@@ -1,9 +1,10 @@
 // One processor for every tool. A tool picks its DSP with a mode:
 //   'sequencer' - beat machine / metronome: renders drums and clicks from a step grid
 //   'pitch'     - tuner: runs the WASM McLeod detector on the mic input, off the main thread
+//   'piano'     - ear training: plays piano-like notes on request
 //
 // Messages in:
-//   { type: 'SET_MODE', payload: 'sequencer' | 'pitch' }   resets all state
+//   { type: 'SET_MODE', payload: 'sequencer' | 'pitch' | 'piano' }   resets all state
 //   { type: 'INIT_GRID', payload: { grid, gridLength, stepsPerBeat } }  (enters 'sequencer')
 //   { type: 'UPDATE_GRID', payload: { instrument, step, value } }
 //   { type: 'UPDATE_SPB', payload: number }
@@ -11,13 +12,15 @@
 //   { type: 'LOAD_WASM', payload: ArrayBuffer }   pitch detector bytes (/worklets/pitch-detector.wasm)
 //   { type: 'SET_PITCH_CONFIG', payload: { windowSize, hopMs, gate, clarity, minFreq, maxFreq } }
 //                                                 (enters 'pitch'; every field optional, invalid ones ignored)
-//   { type: 'START' } / { type: 'STOP' }          both modes
+//   { type: 'NOTE_ON', payload: { freq } }        piano only: strikes a note (freq 20..5000 Hz); needs no START
+//   { type: 'START' } / { type: 'STOP' }          sequencer and pitch (STOP also silences piano)
 //
 // Messages out:
 //   { type: 'READY' }                        once per tab
 //   { type: 'TICK', step }                   sequencer
 //   { type: 'WASM_READY' } / { type: 'WASM_ERROR' }  after LOAD_WASM (WASM_READY repeats if already loaded)
 //   { type: 'PITCH', payload: { freq, clarity, rms } }  pitch; freq is 0 when gated or nothing confident
+//   { type: 'NOTES_DONE' }                   piano: the last note has died away
 //   { type: 'AUTO_SUSPEND' }                 once per idle period
 //
 // Pitch config: windowSize is a power of two 256..8192 (samples analysed per detection), hopMs
@@ -36,6 +39,90 @@ const DEFAULT_PITCH_CONFIG = {
   clarity: 0.8,
   minFreq: 30,
   maxFreq: 1500,
+}
+
+// Piano mode. A note is a few partials, each two slightly detuned "strings" (the slow beating of
+// a real piano), stretched a little sharp (inharmonicity), with the high partials dying first.
+// A short burst of low-passed noise is the hammer.
+const PIANO_MAX_VOICES = 12
+const PIANO_MAX_PARTIALS = 10
+const PIANO_INHARMONICITY = 0.0004
+const PIANO_DETUNE = 0.0008
+const PIANO_GAIN = 0.1
+const PIANO_ATTACK_SECONDS = 0.004
+const PIANO_HAMMER_SECONDS = 0.02
+const PIANO_RELEASE_SECONDS = 0.1
+const TWO_PI = 2 * Math.PI
+
+// Builds one note. Allocates, so it only runs when a note starts, never per sample.
+function createPianoVoice(freq) {
+  // Low notes ring longer than high ones.
+  const tau = Math.min(2.2, Math.max(0.6, 1.8 * Math.sqrt(261.63 / freq)))
+  // By then the envelope is under 1%; the release below hides the rest.
+  const length = Math.round(tau * 5 * sampleRate)
+
+  const phases = new Float64Array(PIANO_MAX_PARTIALS * 2)
+  const steps = new Float64Array(PIANO_MAX_PARTIALS * 2)
+  const amps = new Float64Array(PIANO_MAX_PARTIALS)
+  const decays = new Float64Array(PIANO_MAX_PARTIALS)
+
+  let count = 0
+  for (let n = 1; n <= PIANO_MAX_PARTIALS; n++) {
+    const partialFreq = n * freq * Math.sqrt(1 + PIANO_INHARMONICITY * n * n)
+    if (partialFreq > sampleRate * 0.45) break
+    steps[count * 2] = (TWO_PI * partialFreq) / sampleRate
+    steps[count * 2 + 1] = (TWO_PI * partialFreq * (1 + PIANO_DETUNE)) / sampleRate
+    // Hammer strikes a seventh of the way along the string, which weakens every 7th partial.
+    amps[count] = (0.15 + Math.abs(Math.sin((n * Math.PI) / 7))) / n ** 1.1
+    decays[count] = Math.exp(-1 / (sampleRate * (tau / (1 + 0.6 * (n - 1)))))
+    count++
+  }
+
+  return {
+    length,
+    elapsed: 0,
+    count,
+    phases,
+    steps,
+    amps,
+    decays,
+    // Fast then slow: a piano drops quickly after the strike, then rings on.
+    fast: 1,
+    slow: 1,
+    fastDecay: Math.exp(-1 / (sampleRate * 0.25)),
+    slowDecay: Math.exp(-1 / (sampleRate * tau)),
+    hammer: 0,
+    lastHammer: 0,
+  }
+}
+
+// One sample of a piano voice. Allocation free.
+function renderPianoVoice(voice) {
+  const { count, phases, steps, amps, decays } = voice
+
+  let sum = 0
+  for (let k = 0; k < count; k++) {
+    sum += amps[k] * (Math.sin(phases[2 * k]) + Math.sin(phases[2 * k + 1]))
+    phases[2 * k] += steps[2 * k]
+    phases[2 * k + 1] += steps[2 * k + 1]
+    amps[k] *= decays[k]
+  }
+
+  voice.fast *= voice.fastDecay
+  voice.slow *= voice.slowDecay
+  const envelope = 0.55 * voice.fast + 0.45 * voice.slow
+  const attack = Math.min(1, voice.elapsed / (PIANO_ATTACK_SECONDS * sampleRate))
+  const release = Math.min(1, (voice.length - voice.elapsed) / (PIANO_RELEASE_SECONDS * sampleRate))
+
+  let hammer = 0
+  const hammerLength = PIANO_HAMMER_SECONDS * sampleRate
+  if (voice.elapsed < hammerLength) {
+    // One-pole low-pass on noise: a dull thud rather than a hiss.
+    voice.lastHammer += 0.15 * (Math.random() * 2 - 1 - voice.lastHammer)
+    hammer = voice.lastHammer * (1 - voice.elapsed / hammerLength) * 0.6
+  }
+
+  return (sum * envelope * attack * release + hammer) * PIANO_GAIN
 }
 
 // kick: sine sweeping down from `freq` to `endFreq`. snare: noise over a tone. noise: high-passed
@@ -157,6 +244,9 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.sampleCount = 0
     this.activeVoices = []
 
+    // piano
+    this.pianoVoices = []
+
     // pitch
     this.pitchConfig = { ...DEFAULT_PITCH_CONFIG }
     this.pitchRingPos = 0
@@ -170,7 +260,9 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     switch (type) {
       case "SET_MODE":
-        if (payload === "sequencer" || payload === "pitch") this.enterMode(payload)
+        if (payload === "sequencer" || payload === "pitch" || payload === "piano") {
+          this.enterMode(payload)
+        }
         break
 
       case "START":
@@ -183,6 +275,7 @@ class AudioProcessor extends AudioWorkletProcessor {
         this.currentStep = 0
         this.sampleCount = 0
         this.activeVoices = []
+        this.pianoVoices = []
         this.pitchRingFill = 0
         this.pitchSinceDetect = 0
         this.lastActiveTime = currentTime
@@ -225,6 +318,15 @@ class AudioProcessor extends AudioWorkletProcessor {
         if (isStepsPerBeat(payload)) this.stepsPerBeat = payload
         break
 
+      case "NOTE_ON": {
+        if (this.mode !== "piano" || !payload || !isNumberBetween(payload.freq, 20, 5000)) break
+        if (this.pianoVoices.length >= PIANO_MAX_VOICES) this.pianoVoices.shift()
+        this.pianoVoices.push(createPianoVoice(payload.freq))
+        this.isPlaying = true
+        this.idleReported = false
+        break
+      }
+
       case "LOAD_WASM":
         this.loadWasm(payload)
         break
@@ -241,7 +343,9 @@ class AudioProcessor extends AudioWorkletProcessor {
       return true
     }
 
-    if (this.mode === "pitch") {
+    if (this.mode === "piano") {
+      this.processPiano(outputs[0]?.[0])
+    } else if (this.mode === "pitch") {
       // Outputs stay zero-filled: the node is wired to the speakers, and
       // echoing the mic back would feed back.
       this.processPitch(inputs[0]?.[0])
@@ -373,6 +477,35 @@ class AudioProcessor extends AudioWorkletProcessor {
       found = 0
     }
     this.port.postMessage({ type: "PITCH", payload: { freq, clarity: found, rms } })
+  }
+
+  processPiano(channel) {
+    if (!channel) return
+
+    for (let i = 0; i < channel.length; i++) {
+      let mixedSample = 0
+
+      for (let j = this.pianoVoices.length - 1; j >= 0; j--) {
+        const voice = this.pianoVoices[j]
+
+        mixedSample += renderPianoVoice(voice)
+        voice.elapsed++
+
+        if (voice.elapsed >= voice.length) {
+          this.pianoVoices.splice(j, 1)
+        }
+      }
+
+      channel[i] = Math.tanh(mixedSample)
+    }
+
+    if (this.pianoVoices.length === 0) {
+      // Nothing left to render: stop, so the tab can auto-suspend after the idle period.
+      this.isPlaying = false
+      this.lastActiveTime = currentTime
+      this.idleReported = false
+      this.port.postMessage({ type: "NOTES_DONE" })
+    }
   }
 
   processSequencer(channel) {

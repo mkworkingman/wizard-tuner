@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest"
 
-import { frequencyToNote } from "./note"
+import { frequencyToNote, midiToFrequency, midiToNote } from "./note"
+
+describe("midiToFrequency / midiToNote", () => {
+  it("maps MIDI numbers to equal-tempered pitches", () => {
+    expect(midiToFrequency(69)).toBe(440)
+    expect(midiToFrequency(60)).toBeCloseTo(261.626, 3)
+    expect(midiToNote(60)).toEqual({ name: "C", octave: 4 })
+    expect(midiToNote(71)).toEqual({ name: "B", octave: 4 })
+    expect(midiToNote(61)).toEqual({ name: "C♯", octave: 4 })
+  })
+})
 
 describe("frequencyToNote", () => {
   it.each([

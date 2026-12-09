@@ -413,4 +413,47 @@ describe("audio processor", () => {
       expect(ofType(proc, "AUTO_SUSPEND")).toHaveLength(2)
     })
   })
+
+  describe("piano mode", () => {
+    const peak = (a: Float32Array) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
+
+    it("renders a bounded, audible note and reports when it has died away", () => {
+      send(proc, { type: "SET_MODE", payload: "piano" })
+      send(proc, { type: "NOTE_ON", payload: { freq: 261.63 } })
+
+      let loudest = 0
+      let quanta = 0
+      while (ofType(proc, "NOTES_DONE").length === 0 && quanta < 5000) {
+        loudest = Math.max(loudest, peak(runQuantum(proc).output))
+        quanta++
+      }
+
+      expect(loudest).toBeGreaterThan(0.05)
+      expect(loudest).toBeLessThanOrEqual(1)
+      expect(ofType(proc, "NOTES_DONE")).toHaveLength(1)
+      expect(proc.isPlaying).toBe(false)
+    })
+
+    it("ignores NOTE_ON outside piano mode and invalid frequencies", () => {
+      send(proc, { type: "NOTE_ON", payload: { freq: 440 } })
+      expect(proc.isPlaying).toBe(false)
+
+      send(proc, { type: "SET_MODE", payload: "piano" })
+      for (const payload of [null, {}, { freq: "440" }, { freq: NaN }, { freq: 5 }, { freq: 1e6 }])
+        send(proc, { type: "NOTE_ON", payload })
+      expect(proc.isPlaying).toBe(false)
+    })
+
+    it("STOP silences sounding notes and auto-suspends once idle", () => {
+      send(proc, { type: "SET_MODE", payload: "piano" })
+      send(proc, { type: "NOTE_ON", payload: { freq: 440 } })
+      runQuantum(proc)
+      send(proc, { type: "STOP" })
+      expect(peak(runQuantum(proc).output)).toBe(0)
+
+      setTime(6)
+      runQuantum(proc)
+      expect(ofType(proc, "AUTO_SUSPEND")).toHaveLength(1)
+    })
+  })
 })
