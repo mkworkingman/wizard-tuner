@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { expect, fireEvent, fn } from "storybook/test"
 
-import { EarTrainingView } from "@/app/(tools)/ear-training/_components/EarTrainingView"
+import { EarTrainingView } from "@/app/(tools)/ear-training/guess-the-note/_components/EarTrainingView"
 
 const meta = {
   title: "Components/EarTrainingView",
