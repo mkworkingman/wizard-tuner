@@ -8,9 +8,25 @@ const LETTER_PITCH_CLASS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 
 /** Notes the game picks from: one octave, C4 up to B4. */
 export const GUESS_NOTES = Array.from({ length: SEMITONES }, (_, i) => C4_MIDI + i)
 
-/** A random note from the range that differs from `previous`. `random` returns 0 up to 1. */
-export function pickNote(previous: number | null, random: () => number = Math.random): number {
-  const choices = GUESS_NOTES.filter((midi) => midi !== previous)
+const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
+
+/** True for C♯/D♭, D♯/E♭, F♯/G♭, G♯/A♭ and A♯/B♭. */
+export function isBlackKey(midi: number): boolean {
+  return BLACK_KEYS.has(midi % SEMITONES)
+}
+
+/**
+ * A random note from the range that differs from `previous`; only white keys when `whiteKeysOnly`.
+ * `random` returns 0 up to 1.
+ */
+export function pickNote(
+  previous: number | null,
+  random: () => number = Math.random,
+  whiteKeysOnly = false,
+): number {
+  const choices = GUESS_NOTES.filter(
+    (midi) => midi !== previous && !(whiteKeysOnly && isBlackKey(midi)),
+  )
   return choices[Math.floor(random() * choices.length)]
 }
 

@@ -11,11 +11,14 @@ export type EarTrainingViewProps = {
   /** The text in the answer field. */
   guess: string
   result: GuessResult
+  /** Only white keys are played (no sharps or flats). Applies from the next note. */
+  whiteKeysOnly: boolean
   /** The note with its spellings, shown once it is correct or revealed. */
   answer: string
   onNewNote: () => void
   onReplay: () => void
   onReveal: () => void
+  onWhiteKeysOnlyChange: (whiteKeysOnly: boolean) => void
   onGuessChange: (text: string) => void
   onSubmit: () => void
 }
@@ -32,10 +35,12 @@ export function EarTrainingView({
   hasNote,
   guess,
   result,
+  whiteKeysOnly,
   answer,
   onNewNote,
   onReplay,
   onReveal,
+  onWhiteKeysOnlyChange,
   onGuessChange,
   onSubmit,
 }: EarTrainingViewProps) {
@@ -66,6 +71,18 @@ export function EarTrainingView({
           Show answer
         </Button>
       </div>
+
+      <label className="flex items-center gap-2 self-start">
+        <input
+          type="checkbox"
+          className="size-6 accent-tool-ear-training focus-ring"
+          checked={whiteKeysOnly}
+          onChange={(e) => {
+            onWhiteKeysOnlyChange(e.currentTarget.checked)
+          }}
+        />
+        White keys only (no # or b)
+      </label>
 
       <form
         className="flex flex-wrap items-center gap-4"

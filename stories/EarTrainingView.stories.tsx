@@ -11,10 +11,12 @@ const meta = {
     hasNote: false,
     guess: "",
     result: null,
+    whiteKeysOnly: false,
     answer: "",
     onNewNote: fn(),
     onReplay: fn(),
     onReveal: fn(),
+    onWhiteKeysOnlyChange: fn(),
     onGuessChange: fn(),
     onSubmit: fn(),
   },
@@ -46,6 +48,16 @@ export const Guessing: Story = {
     await expect(args.onReplay).toHaveBeenCalled()
     await fireEvent.click(canvas.getByRole("button", { name: "Show answer" }))
     await expect(args.onReveal).toHaveBeenCalled()
+  },
+}
+
+export const WhiteKeysOnly: Story = {
+  args: { whiteKeysOnly: true },
+  play: async ({ canvas, args }) => {
+    const checkbox = canvas.getByRole("checkbox", { name: "White keys only (no # or b)" })
+    await expect(checkbox).toBeChecked()
+    await fireEvent.click(checkbox)
+    await expect(args.onWhiteKeysOnlyChange).toHaveBeenCalledWith(false)
   },
 }
 

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 
-import { GUESS_NOTES, isCorrectGuess, noteAnswerLabel, parseNoteName, pickNote } from "./note-guess"
+import {
+  GUESS_NOTES,
+  isBlackKey,
+  isCorrectGuess,
+  noteAnswerLabel,
+  parseNoteName,
+  pickNote,
+} from "./note-guess"
 
 describe("parseNoteName", () => {
   it.each([
@@ -44,6 +51,14 @@ describe("pickNote", () => {
         const next = pickNote(previous, () => r)
         expect(GUESS_NOTES).toContain(next)
         expect(next).not.toBe(previous)
+      }
+    }
+  })
+
+  it("picks only white keys when asked", () => {
+    for (let previous = 60; previous <= 71; previous++) {
+      for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {
+        expect(isBlackKey(pickNote(previous, () => r, true))).toBe(false)
       }
     }
   })
