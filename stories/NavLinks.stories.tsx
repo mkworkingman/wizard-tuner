@@ -24,7 +24,16 @@ export const Horizontal: Story = {
   },
 }
 
-/** Stacked list, as in the mobile sheet. */
+/** Stacked list, as in the mobile sheet. On a subpage, its tool stays active. */
 export const Vertical: Story = {
   args: { orientation: "vertical" },
+  parameters: {
+    nextjs: { appDirectory: true, navigation: { pathname: "/ear-training/guess-the-note" } },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Ear Training" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    )
+  },
 }

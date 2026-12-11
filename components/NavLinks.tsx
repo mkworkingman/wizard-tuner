@@ -24,7 +24,7 @@ type NavLinksProps = {
   className?: string
 }
 
-/** The links between the tool pages. Marks the current page. */
+/** The links between the tool pages. Marks the current page's tool, subpages included. */
 export function NavLinks({ orientation = "horizontal", className }: NavLinksProps) {
   const pathname = usePathname()
   const horizontal = orientation === "horizontal"
@@ -37,25 +37,30 @@ export function NavLinks({ orientation = "horizontal", className }: NavLinksProp
       className={cn(!horizontal && "w-full max-w-full flex-none items-start", className)}
     >
       <NavigationMenuList className={cn(!horizontal && "flex-col items-stretch")}>
-        {LINKS.map(({ label, href }) => (
-          <NavigationMenuItem
-            key={href}
-            className={cn(horizontal && "slant-divider first:before:hidden")}
-          >
-            <NavigationMenuLink
-              asChild
-              active={pathname === href}
-              className={cn(
-                "min-h-12 rounded-none px-4 font-display text-sm font-semibold tracking-wider text-muted-foreground uppercase hover:bg-transparent hover:text-foreground focus:bg-transparent data-active:bg-transparent data-active:text-foreground data-active:hover:bg-transparent data-active:focus:bg-transparent",
-                horizontal && "px-8 text-base",
-              )}
+        {LINKS.map(({ label, href }) => {
+          const isPage = pathname === href
+          const isActive = isPage || pathname.startsWith(`${href}/`)
+
+          return (
+            <NavigationMenuItem
+              key={href}
+              className={cn(horizontal && "slant-divider first:before:hidden")}
             >
-              <Link href={href} aria-current={pathname === href ? "page" : undefined}>
-                {label}
-              </Link>
-            </NavigationMenuLink>
-          </NavigationMenuItem>
-        ))}
+              <NavigationMenuLink
+                asChild
+                active={isActive}
+                className={cn(
+                  "min-h-12 rounded-none px-4 font-display text-sm font-semibold tracking-wider text-muted-foreground uppercase hover:bg-transparent hover:text-foreground focus:bg-transparent data-active:bg-transparent data-active:text-foreground data-active:hover:bg-transparent data-active:focus:bg-transparent",
+                  horizontal && "px-8 text-base",
+                )}
+              >
+                <Link href={href} aria-current={isPage ? "page" : isActive ? "true" : undefined}>
+                  {label}
+                </Link>
+              </NavigationMenuLink>
+            </NavigationMenuItem>
+          )
+        })}
       </NavigationMenuList>
     </NavigationMenu>
   )
