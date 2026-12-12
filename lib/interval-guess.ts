@@ -26,6 +26,17 @@ export const INTERVAL_NAMES = [
 
 export type IntervalName = (typeof INTERVAL_NAMES)[number]
 
+export type IntervalScale = "major" | "minor" | "majorPentatonic" | "minorPentatonic" | "chromatic"
+
+/** The sizes (in semitones) asked about in each scale: from its root up to each of its notes and the octave. */
+export const SCALE_SEMITONES: Record<IntervalScale, readonly number[]> = {
+  major: [2, 4, 5, 7, 9, 11, 12],
+  minor: [2, 3, 5, 7, 8, 10, 12],
+  majorPentatonic: [2, 4, 7, 9, 12],
+  minorPentatonic: [3, 5, 7, 10, 12],
+  chromatic: INTERVAL_NAMES.map((_, i) => i + 1),
+}
+
 export type Interval = {
   /** The lower of the two notes (MIDI). */
   root: number
@@ -47,14 +58,15 @@ export function intervalNotes({ root, semitones }: Interval, mode: IntervalMode)
 }
 
 /**
- * A random interval: the lower note is any note from C4 to B4, the size differs from `previous`'s.
- * `random` returns 0 up to 1.
+ * A random interval: the lower note is any note from C4 to B4, the size is one of `scale`'s and
+ * differs from `previous`'s. `random` returns 0 up to 1.
  */
 export function pickInterval(
   previous: Interval | null,
   random: () => number = Math.random,
+  scale: IntervalScale = "chromatic",
 ): Interval {
-  const sizes = INTERVAL_NAMES.map((_, i) => i + 1).filter((s) => s !== previous?.semitones)
+  const sizes = SCALE_SEMITONES[scale].filter((s) => s !== previous?.semitones)
   return {
     root: C4_MIDI + Math.floor(random() * SEMITONES),
     semitones: sizes[Math.floor(random() * sizes.length)],

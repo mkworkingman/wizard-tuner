@@ -6,6 +6,7 @@ import {
   intervalName,
   intervalNotes,
   pickInterval,
+  SCALE_SEMITONES,
 } from "./interval-guess"
 
 describe("intervalNotes", () => {
@@ -48,6 +49,15 @@ describe("pickInterval", () => {
       expect(root).toBeLessThanOrEqual(71)
       expect(semitones).toBeGreaterThanOrEqual(1)
       expect(semitones).toBeLessThanOrEqual(12)
+    }
+  })
+})
+
+describe("pickInterval with a scale", () => {
+  it("only picks sizes of that scale", () => {
+    for (const r of [0, 0.3, 0.6, 0.999]) {
+      const { semitones } = pickInterval(null, () => r, "minorPentatonic")
+      expect(SCALE_SEMITONES.minorPentatonic).toContain(semitones)
     }
   })
 })

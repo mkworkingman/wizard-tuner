@@ -1,5 +1,11 @@
 import { Button } from "@/components/ui/button"
-import { INTERVAL_NAMES, type IntervalMode, type IntervalName } from "@/lib/interval-guess"
+import {
+  intervalName,
+  SCALE_SEMITONES,
+  type IntervalMode,
+  type IntervalName,
+  type IntervalScale,
+} from "@/lib/interval-guess"
 
 /** What the last answer found: a wrong interval, the right one, or given up. */
 export type IntervalResult = "incorrect" | "correct" | "revealed" | null
@@ -11,6 +17,8 @@ export type IntervalTrainingViewProps = {
   hasInterval: boolean
   /** How the two notes are played. Applies to the next play, including a replay. */
   mode: IntervalMode
+  /** Which intervals are asked about and offered as answers. */
+  scale: IntervalScale
   result: IntervalResult
   /** The interval with its notes, shown once it is correct or revealed. */
   answer: string
@@ -18,6 +26,7 @@ export type IntervalTrainingViewProps = {
   onReveal: () => void
   onNext: () => void
   onModeChange: (mode: IntervalMode) => void
+  onScaleChange: (scale: IntervalScale) => void
   onGuess: (name: IntervalName) => void
 }
 
@@ -27,18 +36,64 @@ const MODE_LABELS: Record<IntervalMode, string> = {
   harmonic: "Harmonic",
 }
 
+const SCALE_LABELS: Record<IntervalScale, string> = {
+  major: "Major",
+  minor: "Minor",
+  majorPentatonic: "Major pentatonic",
+  minorPentatonic: "Minor pentatonic",
+  chromatic: "Chromatic",
+}
+
+type RadioOptionsProps<T extends string> = {
+  legend: string
+  name: string
+  labels: Record<T, string>
+  value: T
+  onChange: (value: T) => void
+}
+
+function RadioOptions<T extends string>({
+  legend,
+  name,
+  labels,
+  value,
+  onChange,
+}: RadioOptionsProps<T>) {
+  return (
+    <fieldset className="flex flex-wrap gap-4">
+      <legend className="mb-2">{legend}</legend>
+      {(Object.keys(labels) as T[]).map((option) => (
+        <label key={option} className="flex items-center gap-2">
+          <input
+            type="radio"
+            name={name}
+            className="size-6 accent-tool-ear-training focus-ring"
+            checked={value === option}
+            onChange={() => {
+              onChange(option)
+            }}
+          />
+          {labels[option]}
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
 /** Presentational "guess the interval": play two notes, then pick the interval between them. */
 export function IntervalTrainingView({
   isReady,
   hasFailed,
   hasInterval,
   mode,
+  scale,
   result,
   answer,
   onPlay,
   onReveal,
   onNext,
   onModeChange,
+  onScaleChange,
   onGuess,
 }: IntervalTrainingViewProps) {
   const isDone = result === "correct" || result === "revealed"
@@ -69,23 +124,21 @@ export function IntervalTrainingView({
         </Button>
       </div>
 
-      <fieldset className="flex flex-wrap gap-4">
-        <legend className="mb-2">How to play it</legend>
-        {(Object.keys(MODE_LABELS) as IntervalMode[]).map((option) => (
-          <label key={option} className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="interval-mode"
-              className="size-6 accent-tool-ear-training focus-ring"
-              checked={mode === option}
-              onChange={() => {
-                onModeChange(option)
-              }}
-            />
-            {MODE_LABELS[option]}
-          </label>
-        ))}
-      </fieldset>
+      <RadioOptions
+        legend="Scale"
+        name="interval-scale"
+        labels={SCALE_LABELS}
+        value={scale}
+        onChange={onScaleChange}
+      />
+
+      <RadioOptions
+        legend="How to play it"
+        name="interval-mode"
+        labels={MODE_LABELS}
+        value={mode}
+        onChange={onModeChange}
+      />
 
       <p role="status" className="min-h-6">
         {result === "correct"
@@ -98,7 +151,7 @@ export function IntervalTrainingView({
       </p>
 
       <div role="group" aria-label="Interval" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {INTERVAL_NAMES.map((name) => (
+        {SCALE_SEMITONES[scale].map(intervalName).map((name) => (
           <Button
             key={name}
             tool="ear-training"

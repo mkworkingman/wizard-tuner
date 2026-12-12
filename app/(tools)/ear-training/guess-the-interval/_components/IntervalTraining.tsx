@@ -11,6 +11,7 @@ import {
   pickInterval,
   type Interval,
   type IntervalMode,
+  type IntervalScale,
 } from "@/lib/interval-guess"
 
 /** Pause between the two notes of a melodic interval. */
@@ -20,6 +21,7 @@ export function IntervalTraining() {
   const { playNote, isReady, hasFailed } = usePiano()
   const [picked, setPicked] = useState<Interval | null>(null)
   const [mode, setMode] = useState<IntervalMode>("up")
+  const [scale, setScale] = useState<IntervalScale>("chromatic")
   const [result, setResult] = useState<IntervalResult>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -39,7 +41,7 @@ export function IntervalTraining() {
   }
 
   const next = () => {
-    const nextInterval = pickInterval(picked)
+    const nextInterval = pickInterval(picked, Math.random, scale)
     setPicked(nextInterval)
     setResult(null)
     play(nextInterval, mode)
@@ -51,6 +53,7 @@ export function IntervalTraining() {
       hasFailed={hasFailed}
       hasInterval={picked !== null}
       mode={mode}
+      scale={scale}
       result={result}
       answer={picked === null ? "" : intervalAnswerLabel(picked)}
       onPlay={() => {
@@ -62,6 +65,13 @@ export function IntervalTraining() {
         setResult("revealed")
       }}
       onModeChange={setMode}
+      onScaleChange={(nextScale) => {
+        // The current interval may not be in the new scale, so drop it.
+        clearTimeout(timerRef.current)
+        setScale(nextScale)
+        setPicked(null)
+        setResult(null)
+      }}
       onGuess={(name) => {
         if (picked === null) return
         setResult(name === intervalName(picked.semitones) ? "correct" : "incorrect")

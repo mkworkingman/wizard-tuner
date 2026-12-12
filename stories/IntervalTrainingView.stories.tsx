@@ -10,12 +10,14 @@ const meta = {
     isReady: true,
     hasInterval: false,
     mode: "up",
+    scale: "chromatic",
     result: null,
     answer: "",
     onPlay: fn(),
     onReveal: fn(),
     onNext: fn(),
     onModeChange: fn(),
+    onScaleChange: fn(),
     onGuess: fn(),
   },
 } satisfies Meta<typeof IntervalTrainingView>
@@ -51,6 +53,17 @@ export const Harmonic: Story = {
     await expect(canvas.getByRole("radio", { name: "Harmonic" })).toBeChecked()
     await fireEvent.click(canvas.getByRole("radio", { name: "Melodic down" }))
     await expect(args.onModeChange).toHaveBeenCalledWith("down")
+  },
+}
+
+export const MajorPentatonic: Story = {
+  args: { hasInterval: true, scale: "majorPentatonic" },
+  play: async ({ canvas, args }) => {
+    await expect(canvas.getByRole("radio", { name: "Major pentatonic" })).toBeChecked()
+    await expect(canvas.getByRole("button", { name: "Major 3rd" })).toBeEnabled()
+    await expect(canvas.queryByRole("button", { name: "Tritone" })).not.toBeInTheDocument()
+    await fireEvent.click(canvas.getByRole("radio", { name: "Minor" }))
+    await expect(args.onScaleChange).toHaveBeenCalledWith("minor")
   },
 }
 
