@@ -8,4 +8,5 @@ export const ROUTES = [
   "/ear-training/guess-the-interval",
   "/metronome",
   "/beat-machine",
+  "/polyrhythm",
 ] as const

@@ -10,12 +10,13 @@ import { takeToolPath } from "@/lib/last-tool-path"
 const LINKS: {
   tool: Tool
   label: string
-  href: "/tuner" | "/ear-training" | "/metronome" | "/beat-machine"
+  href: "/tuner" | "/ear-training" | "/metronome" | "/beat-machine" | "/polyrhythm"
 }[] = [
   { tool: "tuner", label: "Tuner", href: "/tuner" },
   { tool: "ear-training", label: "Ear Training", href: "/ear-training" },
   { tool: "metronome", label: "Metronome", href: "/metronome" },
   { tool: "beat-machine", label: "Beat Machine", href: "/beat-machine" },
+  { tool: "polyrhythm", label: "Polyrhythm", href: "/polyrhythm" },
 ]
 
 /**

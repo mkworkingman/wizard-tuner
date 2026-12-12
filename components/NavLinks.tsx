@@ -16,6 +16,7 @@ const LINKS = [
   { label: "Ear Training", href: "/ear-training" },
   { label: "Metronome", href: "/metronome" },
   { label: "Beat Machine", href: "/beat-machine" },
+  { label: "Polyrhythm", href: "/polyrhythm" },
 ] as const
 
 type NavLinksProps = {

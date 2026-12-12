@@ -45,6 +45,10 @@ export const buttonVariants = cva(
           "border-tool-beat-machine bg-tool-beat-machine-surface",
           "from-tool-beat-machine-surface to-tool-beat-machine-surface not-disabled:hover:to-tool-beat-machine-hover",
         ],
+        polyrhythm: [
+          "border-tool-polyrhythm bg-tool-polyrhythm-surface",
+          "from-tool-polyrhythm-surface to-tool-polyrhythm-surface not-disabled:hover:to-tool-polyrhythm-hover",
+        ],
         about: [
           "border-tool-about bg-tool-about-surface",
           "from-tool-about-surface to-tool-about-surface not-disabled:hover:to-tool-about-hover",

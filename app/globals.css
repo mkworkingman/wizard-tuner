@@ -35,6 +35,8 @@
   --tool-metronome-surface: oklch(0.225 0.045 79.7); /* #271901 */
   --tool-beat-machine: oklch(0.56 0.128 256.6); /* #3f75be */
   --tool-beat-machine-surface: oklch(0.225 0.045 256.6); /* #0d1c30 */
+  --tool-polyrhythm: oklch(0.56 0.12 145);
+  --tool-polyrhythm-surface: oklch(0.225 0.045 145);
   --tool-about: oklch(0.56 0.131 353.3); /* #ad507b */
   --tool-about-surface: oklch(0.225 0.045 353.3); /* #2c121d */
 
@@ -79,6 +81,13 @@
     in oklab,
     var(--tool-beat-machine-surface),
     var(--tool-beat-machine) 47%
+  );
+  --color-tool-polyrhythm: var(--tool-polyrhythm);
+  --color-tool-polyrhythm-surface: var(--tool-polyrhythm-surface);
+  --color-tool-polyrhythm-hover: color-mix(
+    in oklab,
+    var(--tool-polyrhythm-surface),
+    var(--tool-polyrhythm) 47%
   );
   --color-tool-about: var(--tool-about);
   --color-tool-about-surface: var(--tool-about-surface);
@@ -218,6 +227,10 @@
 ::view-transition-image-pair(beat-machine-card) {
   --morph-border: var(--tool-beat-machine);
   --morph-bg: var(--tool-beat-machine-surface);
+}
+::view-transition-image-pair(polyrhythm-card) {
+  --morph-border: var(--tool-polyrhythm);
+  --morph-bg: var(--tool-polyrhythm-surface);
 }
 ::view-transition-image-pair(about-card) {
   --morph-border: var(--tool-about);

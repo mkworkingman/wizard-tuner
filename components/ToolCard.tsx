@@ -4,7 +4,7 @@ import type * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-export type Tool = "tuner" | "ear-training" | "metronome" | "beat-machine" | "about"
+export type Tool = "tuner" | "ear-training" | "metronome" | "beat-machine" | "polyrhythm" | "about"
 
 /**
  * Shared view-transition name for a tool. The home-page `Button` and the
@@ -24,6 +24,7 @@ export const toolCardVariants = cva(
         "ear-training": "border-tool-ear-training bg-tool-ear-training-surface",
         metronome: "border-tool-metronome bg-tool-metronome-surface",
         "beat-machine": "border-tool-beat-machine bg-tool-beat-machine-surface",
+        polyrhythm: "border-tool-polyrhythm bg-tool-polyrhythm-surface",
         about: "border-tool-about bg-tool-about-surface",
       },
     },

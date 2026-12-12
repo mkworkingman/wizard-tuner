@@ -11,6 +11,7 @@ const TOOLS: { tool: Tool; label: string; href: string }[] = [
   { tool: "ear-training", label: "Ear Training", href: "/ear-training" },
   { tool: "metronome", label: "Metronome", href: "/metronome" },
   { tool: "beat-machine", label: "Beat Machine", href: "/beat-machine" },
+  { tool: "polyrhythm", label: "Polyrhythm", href: "/polyrhythm" },
   { tool: "about", label: "About", href: "/about" },
 ]
 
@@ -53,6 +54,10 @@ export const Metronome: Story = {
 
 export const BeatMachine: Story = {
   args: { tool: "beat-machine", children: "Beat Machine" },
+}
+
+export const Polyrhythm: Story = {
+  args: { tool: "polyrhythm", children: "Polyrhythm" },
 }
 
 export const About: Story = {

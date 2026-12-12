@@ -13,7 +13,7 @@ const meta = {
   argTypes: {
     tool: {
       control: "inline-radio",
-      options: ["tuner", "ear-training", "metronome", "beat-machine", "about"],
+      options: ["tuner", "ear-training", "metronome", "beat-machine", "polyrhythm", "about"],
     },
   },
 } satisfies Meta<typeof ToolCard>
@@ -33,6 +33,10 @@ export const Metronome: Story = {
 
 export const BeatMachine: Story = {
   args: { tool: "beat-machine", title: "Beat Machine" },
+}
+
+export const Polyrhythm: Story = {
+  args: { tool: "polyrhythm", title: "Polyrhythm" },
 }
 
 export const About: Story = {

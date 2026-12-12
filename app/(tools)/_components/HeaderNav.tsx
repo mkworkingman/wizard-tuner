@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sheet"
 
 /**
- * Tool-page header navigation. From `md` up: the links as a bar. Below `md`: a hamburger that
+ * Tool-page header navigation. From `lg` up: the links as a bar. Below `lg`: a hamburger that
  * opens a side sheet with the same links.
  */
 export function HeaderNav() {
@@ -24,7 +24,7 @@ export function HeaderNav() {
 
   return (
     <>
-      <NavLinks className="max-md:hidden" />
+      <NavLinks className="max-lg:hidden" />
 
       <Sheet
         open={openAt === pathname}
@@ -34,7 +34,7 @@ export function HeaderNav() {
       >
         <SheetTrigger
           aria-label="Menu"
-          className="flex size-10 items-center justify-center rounded-control text-muted-foreground focus-ring hover:text-foreground md:hidden"
+          className="flex size-10 items-center justify-center rounded-control text-muted-foreground focus-ring hover:text-foreground lg:hidden"
         >
           <MenuIcon aria-hidden className="size-6" />
         </SheetTrigger>

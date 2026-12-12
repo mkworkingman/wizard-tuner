@@ -1,6 +1,6 @@
 # Wizard Tuner
 
-A browser toolkit for musicians: tuner, ear training, metronome and beat machine.
+A browser toolkit for musicians: tuner, ear training, metronome, beat machine and polyrhythm.
 Built with Next.js (App Router), React, Tailwind CSS v4, shadcn/ui (Radix) and the Web Audio API.
 
 ## Getting started
