@@ -73,6 +73,7 @@ Each layer owns one job — don't duplicate coverage across them.
 
 ## Working rules
 
+- Never create a branch. All work, commits and pushes go to `main`. If the checkout is on another branch, say so before committing.
 - If a request has two plausible readings, state the one you're taking in a sentence and ask before editing when the readings lead to different code. After a correction, re-read the whole original message instead of flipping to the opposite extreme.
 - Say plainly that you have not looked at it in Storybook/browser unless you did. Passing tests do not prove the first-load appearance is correct.
 - If the user names an element you can't find in the code, say so and ask. Don't guess.
