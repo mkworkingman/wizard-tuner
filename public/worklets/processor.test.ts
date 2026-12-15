@@ -23,6 +23,7 @@ type Processor = {
   currentStep: number
   pitchRingFill: number
   pitchConfig: Record<string, number>
+  polyLastHits: number[]
 }
 
 let Ctor: new () => Processor
@@ -454,6 +455,57 @@ describe("audio processor", () => {
       setTime(6)
       runQuantum(proc)
       expect(ofType(proc, "AUTO_SUSPEND")).toHaveLength(1)
+    })
+  })
+
+  describe("polyrhythm mode", () => {
+    it("clicks every layer evenly, all together at the start, with a TICK per beat", () => {
+      send(proc, { type: "INIT_POLYRHYTHM", payload: { parts: [4, 3, 10], cycleBeats: 4 } })
+      send(proc, { type: "SET_BPM", payload: 120 })
+      send(proc, { type: "START" })
+      expect(proc.mode).toBe("polyrhythm")
+
+      // One lap at 120 bpm is 2 s: 750 quanta of 128 samples at 48 kHz.
+      const clicks = [0, 0, 0]
+      let previous = [...proc.polyLastHits]
+      let loudest = 0
+      for (let quantum = 0; quantum < 750; quantum++) {
+        const { output } = runQuantum(proc)
+        loudest = Math.max(loudest, ...output.map(Math.abs))
+        proc.polyLastHits.forEach((hit, layer) => {
+          if (hit !== previous[layer]) clicks[layer]++
+        })
+        previous = [...proc.polyLastHits]
+      }
+
+      expect(clicks).toEqual([4, 3, 10])
+      expect(ofType(proc, "TICK").map((m) => m.step)).toEqual([0, 1, 2, 3])
+      expect(loudest).toBeGreaterThan(0.05)
+      expect(loudest).toBeLessThanOrEqual(1)
+    })
+
+    it("ignores a malformed INIT_POLYRHYTHM", () => {
+      for (const payload of [
+        null,
+        {},
+        { parts: [], cycleBeats: 4 },
+        { parts: [4, 0], cycleBeats: 4 },
+        { parts: [4, 2.5], cycleBeats: 4 },
+        { parts: [4, 33], cycleBeats: 4 },
+        { parts: Array.from({ length: 11 }, () => 2), cycleBeats: 4 },
+        { parts: [4, 3], cycleBeats: 0 },
+        { parts: [4, 3] },
+      ])
+        send(proc, { type: "INIT_POLYRHYTHM", payload })
+      expect(proc.mode).toBe("sequencer")
+    })
+
+    it("STOP starts the lap over", () => {
+      send(proc, { type: "INIT_POLYRHYTHM", payload: { parts: [4, 3], cycleBeats: 4 } })
+      send(proc, { type: "START" })
+      for (let quantum = 0; quantum < 100; quantum++) runQuantum(proc)
+      send(proc, { type: "STOP" })
+      expect(proc.polyLastHits).toEqual([-1, -1])
     })
   })
 })

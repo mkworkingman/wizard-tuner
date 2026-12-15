@@ -2,10 +2,13 @@
 //   'sequencer' - beat machine / metronome: renders drums and clicks from a step grid
 //   'pitch'     - tuner: runs the WASM McLeod detector on the mic input, off the main thread
 //   'piano'     - ear training: plays piano-like notes on request
+//   'polyrhythm' - polyrhythm: layer i clicks parts[i] times, evenly, per cycle of cycleBeats beats
 //
 // Messages in:
-//   { type: 'SET_MODE', payload: 'sequencer' | 'pitch' | 'piano' }   resets all state
+//   { type: 'SET_MODE', payload: 'sequencer' | 'pitch' | 'piano' | 'polyrhythm' }   resets all state
 //   { type: 'INIT_GRID', payload: { grid, gridLength, stepsPerBeat } }  (enters 'sequencer')
+//   { type: 'INIT_POLYRHYTHM', payload: { parts: number[], cycleBeats } }  (enters 'polyrhythm';
+//                                                 1..10 layers of 1..32 clicks, cycleBeats 1..16)
 //   { type: 'UPDATE_GRID', payload: { instrument, step, value } }
 //   { type: 'UPDATE_SPB', payload: number }
 //   { type: 'SET_BPM', payload: number }
@@ -17,7 +20,7 @@
 //
 // Messages out:
 //   { type: 'READY' }                        once per tab
-//   { type: 'TICK', step }                   sequencer
+//   { type: 'TICK', step }                   sequencer; polyrhythm (step = the beat within the cycle)
 //   { type: 'WASM_READY' } / { type: 'WASM_ERROR' }  after LOAD_WASM (WASM_READY repeats if already loaded)
 //   { type: 'PITCH', payload: { freq, clarity, rms } }  pitch; freq is 0 when gated or nothing confident
 //   { type: 'NOTES_DONE' }                   piano: the last note has died away
@@ -165,6 +168,19 @@ function renderVoice(voice) {
   return bright * decay * decay * gain
 }
 
+// Polyrhythm layers: one plain click each, every layer at its own pitch (Hz). The first two match
+// the metronome's beep and accent.
+const POLY_LAYER_FREQS = [440, 880, 660, 550, 770, 990, 600, 1100, 500, 1320]
+const POLY_CONFIGS = POLY_LAYER_FREQS.map((freq) => ({
+  kind: "square",
+  freq,
+  gain: 0.1,
+  duration: 0.04,
+}))
+const POLY_MAX_LAYERS = POLY_LAYER_FREQS.length
+const POLY_MAX_PART = 32
+const POLY_MAX_CYCLE_BEATS = 16
+
 // Upper bounds: a huge bpm or steps-per-beat makes a step shorter than one
 // sample, and then TICK is posted for every sample and floods the port.
 const MAX_BPM = 400
@@ -244,6 +260,13 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.sampleCount = 0
     this.activeVoices = []
 
+    // polyrhythm: where in the cycle we are (0..1), and per layer the last click index played
+    this.polyParts = []
+    this.polyCycleBeats = 4
+    this.polyPhase = 0
+    this.polyLastHits = []
+    this.polyLastBeat = -1
+
     // piano
     this.pianoVoices = []
 
@@ -260,7 +283,12 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     switch (type) {
       case "SET_MODE":
-        if (payload === "sequencer" || payload === "pitch" || payload === "piano") {
+        if (
+          payload === "sequencer" ||
+          payload === "pitch" ||
+          payload === "piano" ||
+          payload === "polyrhythm"
+        ) {
           this.enterMode(payload)
         }
         break
@@ -275,6 +303,9 @@ class AudioProcessor extends AudioWorkletProcessor {
         this.currentStep = 0
         this.sampleCount = 0
         this.activeVoices = []
+        this.polyPhase = 0
+        this.polyLastHits = this.polyParts.map(() => -1)
+        this.polyLastBeat = -1
         this.pianoVoices = []
         this.pitchRingFill = 0
         this.pitchSinceDetect = 0
@@ -303,6 +334,22 @@ class AudioProcessor extends AudioWorkletProcessor {
         this.grid = cleanGrid
         this.totalSteps = gridLength
         this.stepsPerBeat = stepsPerBeat
+        break
+      }
+
+      case "INIT_POLYRHYTHM": {
+        if (!payload || !Array.isArray(payload.parts)) break
+        const { parts, cycleBeats } = payload
+        if (parts.length < 1 || parts.length > POLY_MAX_LAYERS) break
+        if (!parts.every((n) => Number.isInteger(n) && n >= 1 && n <= POLY_MAX_PART)) break
+        if (!Number.isInteger(cycleBeats) || cycleBeats < 1 || cycleBeats > POLY_MAX_CYCLE_BEATS) {
+          break
+        }
+
+        this.enterMode("polyrhythm")
+        this.polyParts = parts.slice()
+        this.polyCycleBeats = cycleBeats
+        this.polyLastHits = parts.map(() => -1)
         break
       }
 
@@ -349,6 +396,8 @@ class AudioProcessor extends AudioWorkletProcessor {
       // Outputs stay zero-filled: the node is wired to the speakers, and
       // echoing the mic back would feed back.
       this.processPitch(inputs[0]?.[0])
+    } else if (this.mode === "polyrhythm") {
+      this.processPolyrhythm(outputs[0]?.[0])
     } else {
       this.processSequencer(outputs[0]?.[0])
     }
@@ -537,6 +586,52 @@ class AudioProcessor extends AudioWorkletProcessor {
 
       channel[i] = Math.tanh(mixedSample)
       this.sampleCount--
+    }
+  }
+
+  // The cycle is one lap (phase 0..1). Layer i clicks whenever floor(phase * parts[i]) moves on, so
+  // every layer is evenly spaced and all of them hit together at the start. Posts a TICK on each
+  // beat, so the page can place its dots between the ticks with the audio clock.
+  processPolyrhythm(channel) {
+    const parts = this.polyParts
+    if (!channel || parts.length === 0) return
+
+    const phasePerSample = 1 / ((sampleRate * 60 * this.polyCycleBeats) / this.bpm)
+
+    for (let i = 0; i < channel.length; i++) {
+      for (let layer = 0; layer < parts.length; layer++) {
+        const hit = Math.floor(this.polyPhase * parts[layer] + 1e-9)
+        if (hit !== this.polyLastHits[layer]) {
+          this.polyLastHits[layer] = hit
+          const config = POLY_CONFIGS[layer]
+          const length = Math.round(config.duration * sampleRate)
+          this.activeVoices.push({ config, length, elapsed: 0, phase: 0, lastNoise: 0 })
+        }
+      }
+
+      const beat = Math.floor(this.polyPhase * this.polyCycleBeats + 1e-9)
+      if (beat !== this.polyLastBeat) {
+        this.polyLastBeat = beat
+        this.port.postMessage({ type: "TICK", step: beat })
+      }
+
+      let mixedSample = 0
+
+      for (let j = this.activeVoices.length - 1; j >= 0; j--) {
+        const voice = this.activeVoices[j]
+
+        mixedSample += renderVoice(voice)
+        voice.elapsed++
+
+        if (voice.elapsed >= voice.length) {
+          this.activeVoices.splice(j, 1)
+        }
+      }
+
+      channel[i] = Math.tanh(mixedSample)
+
+      this.polyPhase += phasePerSample
+      if (this.polyPhase >= 1) this.polyPhase -= 1
     }
   }
 
